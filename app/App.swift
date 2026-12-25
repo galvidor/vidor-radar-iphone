@@ -147,7 +147,7 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
             if let j = try? JSONEncoder().encode(guardado) { try? j.write(to: arquivo, options: .atomic) }
         case "ini": ligar()
         case "par": desligar()
-        case "uma": querUma = true; permissao(); if let l = ultima, l.timestamp.timeIntervalSinceNow > -30 { mandar(l) } else { gps.requestLocation() }
+        case "uma": querUma = true; permissao(); if let l = ultima, l.timestamp.timeIntervalSinceNow > -30 { mandar(l) } else if liberada { gps.requestLocation() } else if negada { js("__erro(1)") }
         case "fala": if let x = d["x"] as? String, (motor.cfg["voz"] ?? "1") == "1" { som.falar(x, espera: 0.2) }
         case "teste": som.bip(3, 1500); if (motor.cfg["voz"] ?? "1") == "1" { som.falar("Radar a 300 metros. Limite 60.", espera: 0.8) }
         case "copia": UIPasteboard.general.string = d["x"] as? String
@@ -155,16 +155,27 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
         }
     }
 
+    private var negada: Bool { gps.authorizationStatus == .denied || gps.authorizationStatus == .restricted }
+    private var liberada: Bool { gps.authorizationStatus == .authorizedWhenInUse || gps.authorizationStatus == .authorizedAlways }
+
+    private func pedirAjustes() {
+        guard presentedViewController == nil else { return }
+        let a = UIAlertController(title: "Localização desligada", message: "Toque em Abrir Ajustes > Localização e escolha \"Durante o Uso do App\", com Localização Precisa ligada. Depois volte e toque em Iniciar.", preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: "Agora não", style: .cancel))
+        a.addAction(UIAlertAction(title: "Abrir Ajustes", style: .default) { _ in UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) })
+        present(a, animated: true)
+    }
+
     private func permissao() { if gps.authorizationStatus == .notDetermined { gps.requestWhenInUseAuthorization() } }
 
     private func ligar() {
-        if gps.authorizationStatus == .denied || gps.authorizationStatus == .restricted { js("__erro(1)"); return }
+        if negada { js("__erro(1)"); pedirAjustes(); return }
         permissao()
         ligado = true
         motor.iniciar(agora: Date().timeIntervalSince1970)
         gps.allowsBackgroundLocationUpdates = true
         gps.showsBackgroundLocationIndicator = true
-        gps.startUpdatingLocation()
+        if liberada { gps.startUpdatingLocation() }   // senão, começa quando você responder à pergunta
         UIApplication.shared.isIdleTimerDisabled = true
         som.bip(1, 1500)
         relogio?.invalidate()
@@ -218,12 +229,14 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
     }
 
     func locationManager(_ m: CLLocationManager, didFailWithError e: Error) {
-        let n = (e as? CLError)?.code == .denied ? 1 : 2
+        if gps.authorizationStatus == .notDetermined { return }   // ainda não respondeu à pergunta
+        let n = negada ? 1 : 2
         if !atras { js("__erro(\(n))") }
     }
 
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
-        guard m.authorizationStatus == .authorizedWhenInUse || m.authorizationStatus == .authorizedAlways else { return }
+        if negada, ligado || querUma { js("__erro(1)"); if ligado { desligar() }; return }
+        guard liberada else { return }
         if ligado { m.startUpdatingLocation() } else if querUma { m.requestLocation() }
     }
 

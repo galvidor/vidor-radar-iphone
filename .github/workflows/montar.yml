@@ -13,6 +13,14 @@ jobs:
         run: |
           mkdir web && cd web
           for f in index.html calc.js maplibre-gl.js maplibre-gl.css maplibre-LICENSE.txt logo.png; do curl -fsSL --retry 3 -o $f https://vidor-radar.netlify.app/$f; done
+          python3 - <<'P'
+          h=open('index.html').read()
+          for a,b in (('header img{','header img{flex:none;'),('Localização bloqueada. Libere em Ajustes do celular, na parte de Localização do navegador.','Localização desligada. Libere em Ajustes > Apps > Vidor Radar > Localização.')):
+              if b not in h:
+                  assert h.count(a)==1,a
+                  h=h.replace(a,b)
+          open('index.html','w').write(h)
+          P
           cd .. && git clone -q --depth 1 https://github.com/murkiriel/pardal pardal/repo
           mkdir -p pardal/rel && for u in SC RS PR; do curl -fsSL --retry 3 -o $u.zip https://github.com/Murkiriel/pardal/releases/latest/download/pardal-$u.zip; unzip -qo $u.zip '*limites_trechos.csv' -d pardal/rel; done
           python3 teste/dados.py "$PWD/pardal/" "$PWD/web/dados/"
@@ -37,7 +45,12 @@ jobs:
           APP=$(bash montar.sh iphonesimulator | tail -1); codesign -s - --force "$APP"
           D=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([x['udid'] for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for x in l if 'iPhone' in x['name']][-1])")
           xcrun simctl boot $D; xcrun simctl bootstatus $D -b >/dev/null
-          xcrun simctl install $D "$APP"; xcrun simctl privacy $D grant location br.com.galvidor.radar
+          xcrun simctl install $D "$APP"; mkdir -p saida
+          # 1o: ainda sem resposta. 2o: negada. Depois: liberada
+          SIMCTL_CHILD_VIDOR_TESTE=1 xcrun simctl launch $D br.com.galvidor.radar; sleep 25; xcrun simctl io $D screenshot saida/permissao.png
+          xcrun simctl terminate $D br.com.galvidor.radar; xcrun simctl privacy $D revoke location br.com.galvidor.radar
+          SIMCTL_CHILD_VIDOR_TESTE=1 xcrun simctl launch $D br.com.galvidor.radar; sleep 20; xcrun simctl io $D screenshot saida/negada.png
+          xcrun simctl terminate $D br.com.galvidor.radar; xcrun simctl privacy $D grant location br.com.galvidor.radar
           xcrun simctl location $D set -28.44,-48.97
           SIMCTL_CHILD_VIDOR_TESTE=1 xcrun simctl launch $D br.com.galvidor.radar; sleep 25
           mkdir -p saida; xcrun simctl io $D screenshot saida/tela1.png
