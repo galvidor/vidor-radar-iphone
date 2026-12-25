@@ -32,4 +32,14 @@ precondition(!m.deveDesligar(agora: 1000 + 29 * 60 + 5))
 _ = m.posicao(a: -28.4, o: -49, vel: 0, rumo: nil, precisao: 5, agora: 1000 + 1801)
 precondition(m.deveDesligar(agora: 1000 + 1802))
 m.receber("vradar_cfg", "{\"auto\":\"0\"}"); precondition(!m.deveDesligar(agora: 1e6))
+// Lista baixada ao abrir: avisa em outro estado, só com ela
+let n2 = Motor(pasta: URL(fileURLWithPath: "/nada"))
+let alvoSP = m.brasil.first { $0.tp == "R" && $0.h != nil && abs($0.a + 23.5) < 0.3 && abs($0.o + 46.6) < 0.3 }!
+n2.receber("vradar_br", "{\"t\":1,\"r\":[" + m.brasil.filter { $0.tp != "T" }.map { "[\(Int(($0.a * 1e5).rounded())),\(Int(($0.o * 1e5).rounded())),\($0.l ?? 0),0,\(Int($0.h ?? -1))]" }.joined(separator: ",") + "]}")
+precondition(n2.baixados.count > 20000)
+let m1 = m; _ = m1
+var f2: [Acao] = []; n2.iniciar(agora: 5e9)
+for (i, d) in stride(from: 900.0, through: -100, by: -16).enumerated() { f2 += n2.posicao(a: alvoSP.a - d * cos(alvoSP.h! * Geo.k) / 111195, o: alvoSP.o - d * sin(alvoSP.h! * Geo.k) / (111195 * cos(alvoSP.a * Geo.k)), vel: 58, rumo: alvoSP.h!, precisao: 5, agora: 5e9 + Double(i)) }
+print("São Paulo, lista baixada:", f2)
+precondition(f2.contains { if case .fala = $0 { return true }; return false })
 print("TUDO CERTO")

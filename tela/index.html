@@ -81,7 +81,7 @@ summary{min-height:48px;padding:10px 0;font-weight:700;font-size:19px;cursor:poi
 <h2>Lista de avisos</h2>
 <p id="qtd"></p>
 <button id="baixar">Atualizar lista desta região</button>
-<p class="mut">Radares fixos, pedágios e curvas perigosas num raio de 250 km; polícia rodoviária, 150 km; lombadas e combustível, 40 km. Fica guardada para usar sem internet e se atualiza toda vez que você entra no app e a cada hora de uso. A lista pode ter falhas: marque o que faltar. Radar móvel não aparece.</p>
+<p class="mut">Radares fixos, pedágios e curvas perigosas num raio de 250 km; polícia rodoviária, 150 km; lombadas e combustível, 40 km. Ao entrar no app, ele baixa sozinho todos os radares do Brasil e guarda para usar sem internet. A lista pode ter falhas: marque o que faltar. Radar móvel não aparece.</p>
 <p id="brasil" hidden></p>
 <p id="vivo"></p>
 <h2>Ajustes</h2>
@@ -371,11 +371,12 @@ let mapa=null,pronto=false,segue=true,volta=0,pinos=new Map(),carro=null,ultPino
 const noite=matchMedia('(prefers-color-scheme:dark)'),calmo=matchMedia('(prefers-reduced-motion:reduce)');
 // Todos os radares do Brasil no mapa: de longe em grupos com o total, de perto um a um
 let doBrasil=null;
+const pontosDoBrasil=()=>({type:'FeatureCollection',features:doBrasil.map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x[1]/1e5,x[0]/1e5]},properties:{l:x[2],s:x[3]}}))});
 async function camadaBrasil(m){
   try{
     doBrasil??=JSON.parse(await pega('dados/mapa.json',30000));
     if(mapa!==m||m.getSource('br'))return;
-    m.addSource('br',{type:'geojson',cluster:true,clusterRadius:46,clusterMaxZoom:11,data:{type:'FeatureCollection',features:doBrasil.map(x=>({type:'Feature',geometry:{type:'Point',coordinates:[x[1]/1e5,x[0]/1e5]},properties:{l:x[2],s:x[3]}}))}});
+    m.addSource('br',{type:'geojson',cluster:true,clusterRadius:46,clusterMaxZoom:11,data:pontosDoBrasil()});
     const grupo=['has','point_count'],fonte=['Noto Sans Bold'],branco={'text-color':'#fff'};
     m.addLayer({id:'br-g',type:'circle',source:'br',filter:grupo,paint:{'circle-color':'#c8102e','circle-stroke-color':'#fff','circle-stroke-width':2,'circle-radius':['step',['get','point_count'],15,50,19,300,24,1500,30]}});
     m.addLayer({id:'br-n',type:'symbol',source:'br',filter:grupo,layout:{'text-field':['to-string',['get','point_count']],'text-font':fonte,'text-size':13,'text-allow-overlap':true},paint:branco});
@@ -509,8 +510,29 @@ function entrar(){
   if(!navigator.geolocation)return segueAi();
   navigator.geolocation.getCurrentPosition(p=>{if(watch===null)pos={a:p.coords.latitude,o:p.coords.longitude,t:p.timestamp};segueAi()},segueAi,{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
 }
-// Todos os radares do Brasil ficam guardados no aparelho, para viajar sem internet
-pega('dados/brasil.json',12000).then(t=>{const j=JSON.parse(t);if(!Number.isFinite(j.total))return;totalBr=j.total;qtd();$('brasil').hidden=false;$('brasil').textContent=`Brasil inteiro: ${j.total.toLocaleString('pt-BR')} radares, nos 26 estados e no DF. Para ver todos no mapa, toque em Ver Brasil. Os avisos usam os da região onde você está e trocam sozinhos quando você viaja.`}).catch(()=>{});
+// ---- Brasil inteiro: baixa sozinho cada vez que o app abre ou volta para a frente. Sem internet, vale a última lista.
+let br=ler('br',null),ultBr=0,baixandoBr=false;
+function mostrarBr(s){
+  const n=doBrasil?.length||0;if(n)totalBr=n;
+  $('brasil').hidden=false;$('brasil').textContent=s||`Brasil inteiro: ${totalBr.toLocaleString('pt-BR')} radares, nos 26 estados e no DF${br?.t?', baixados em '+new Date(br.t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):''}. Para ver todos no mapa, toque em Ver Brasil.`;qtd()}
+async function baixarBrasil(){
+  if(baixandoBr||!navigator.onLine||Date.now()-ultBr<6e4)return;
+  baixandoBr=true;mostrarBr('Baixando todos os radares do Brasil...');
+  try{
+    const L=tabela(await pega(FONTE.replace('estados/','brasil/radares.csv'),45000)).filter(x=>x.active==='1').map(x=>[Math.round(x.a*1e5),Math.round(x.o*1e5),parseInt(x.limit_kmh)||0,x.kind==='RED_LIGHT'?1:0,x.direction_deg?+x.direction_deg:-1]);
+    if(L.length<10000)throw 0; // arquivo incompleto: não troca a lista boa
+    ultBr=Date.now();br={t:ultBr,r:L};doBrasil=L;gravar('br',br);
+    if(mapa?.getSource?.('br'))mapa.getSource('br').setData(pontosDoBrasil());
+    msg(`Todos os radares do Brasil baixados: ${L.length.toLocaleString('pt-BR')}.`);
+  }catch{}
+  baixandoBr=false;mostrarBr();
+}
+(async()=>{
+  if(br?.r?.length>10000)doBrasil=br.r;
+  else{br=null;try{doBrasil=JSON.parse(await pega('dados/mapa.json',30000))}catch{}}
+  mostrarBr();baixarBrasil();
+})();
+addEventListener('online',baixarBrasil);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')baixarBrasil()});
 entrar();addEventListener('online',entrar);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')entrar()});
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1')){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(r=>setTimeout(()=>r.active?.postMessage('brasil'),4000)).catch(()=>{})}
 }

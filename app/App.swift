@@ -110,6 +110,7 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
         view.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 10/255, green: 13/255, blue: 20/255, alpha: 1) : .white }
         try? FileManager.default.createDirectory(at: arquivo.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let d = try? Data(contentsOf: arquivo), let j = try? JSONDecoder().decode([String: String].self, from: d) { guardado = j; j.forEach { motor.receber($0, $1) } }
+        if let s = try? String(contentsOf: arquivo.deletingLastPathComponent().appendingPathComponent("brasil.json"), encoding: .utf8) { motor.receber("vradar_br", s) }
         DispatchQueue.global(qos: .userInitiated).async {
             let b = self.motor.carregarBrasil()
             DispatchQueue.main.async { self.motor.brasil = b; self.anota("brasil \(b.count)") }
@@ -142,6 +143,12 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
         switch t {
         case "g":
             guard let k = d["k"] as? String, let v = d["v"] as? String, guardado[k] != v else { return }
+            if k == "vradar_br" {   // lista grande: arquivo próprio
+                let f = arquivo.deletingLastPathComponent().appendingPathComponent("brasil.json")
+                DispatchQueue.main.async { self.motor.receber(k, v); self.anota("baixados \(self.motor.baixados.count)") }
+                DispatchQueue.global(qos: .utility).async { try? Data(v.utf8).write(to: f, options: .atomic) }
+                return
+            }
             guardado[k] = v
             motor.receber(k, v)
             if let j = try? JSONEncoder().encode(guardado) { try? j.write(to: arquivo, options: .atomic) }

@@ -24,6 +24,7 @@ final class Motor {
     struct Via { let l: Int; let unica: Bool; let g: [Double] }
 
     let pasta: URL                       // pasta "dados" dentro do app
+    var baixados: [Item] = []              // radares do país, baixados pela tela
     var brasil: [Item] = []              // radares e pedágios do país, vindos no app
     var regiao: [Item] = [], centro: (Double, Double)?   // lista atualizada pela tela
     var extras: [Item] = [], meus: [Item] = [], ocultos = Set<String>()
@@ -68,6 +69,14 @@ final class Motor {
         case "vradar_extra": extras = itens((j as? [String: Any])?["r"]).filter { $0.tp == "P" }
         case "vradar_meus": meus = itens(j)
         case "vradar_ocultos": ocultos = Set((j as? [Any] ?? []).map { "\($0)" })
+        case "vradar_br":   // Brasil inteiro, baixado ao abrir o app: [lat, lng, limite, semáforo, direção]
+            let L = ((j as? [String: Any])?["r"] as? [[NSNumber]] ?? []).compactMap { v -> Item? in
+                guard v.count >= 5 else { return nil }
+                let l = v[2].intValue, h = v[4].doubleValue
+                return Item(id: "b\(v[0]),\(v[1])", tp: v[3].intValue == 1 ? "S" : "R", a: v[0].doubleValue / 1e5, o: v[1].doubleValue / 1e5, l: l > 0 ? l : nil, h: h >= 0 ? h : nil, t: 0)
+            }
+            guard L.count > 10000 else { return }
+            baixados = L
         case "vradar_cfg": cfg = (j as? [String: Any] ?? [:]).mapValues { "\($0)" }
         default: return
         }
@@ -81,7 +90,7 @@ final class Motor {
     private func lista(_ a: Double, _ o: Double, _ agora: Double) -> [Item] {
         if let p = pertoDe, Geo.dist(p.0, p.1, a, o) < 3000 { return perto }
         let usaRegiao = centro.map { !regiao.isEmpty && Geo.dist($0.0, $0.1, a, o) < 200_000 } ?? false
-        let base = (usaRegiao ? regiao : brasil) + extras + meus.filter {
+        let base = (usaRegiao ? regiao : baixados.isEmpty ? brasil : baixados + brasil.filter { $0.tp == "T" }) + extras + meus.filter {
             $0.tp == "A" ? agora * 1000 - $0.t < 3 * 36e5 : $0.tp == "O" ? agora * 1000 - $0.t < 720 * 36e5 : true
         }
         perto = base.filter { abs($0.a - a) < 0.07 && abs($0.o - o) < 0.09 && !ocultos.contains($0.id) }
