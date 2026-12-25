@@ -1,11 +1,13 @@
 import Foundation
 // Confere as regras com radares reais, sem iPhone
+setvbuf(stdout, nil, _IONBF, 0)
 let m = Motor(pasta: URL(fileURLWithPath: CommandLine.arguments[1]))
 let t0 = Date(); m.brasil = m.carregarBrasil()
 print("brasil", m.brasil.count, "itens em", Date().timeIntervalSince(t0), "s")
 precondition(m.brasil.count > 20000)
+var relogio = 1e9
 func passar(_ r: Item, _ rumo: Double, _ vel: Double) -> [Acao] {
-    var L: [Acao] = [], t = 1e9 + Double.random(in: 0...1e6) * 1000
+    relogio += 100_000; var L: [Acao] = [], t = relogio
     let k = Geo.k; m.iniciar(agora: t)
     for d in stride(from: 900.0, through: -300, by: -vel / 3.6) {
         L += m.posicao(a: r.a - d * cos(rumo * k) / 111195, o: r.o - d * sin(rumo * k) / (111195 * cos(r.a * k)), vel: vel, rumo: rumo, precisao: 5, agora: t); t += 1
