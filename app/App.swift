@@ -259,6 +259,7 @@ final class Tela: UIViewController, WKScriptMessageHandler, WKUIDelegate, WKNavi
         anota("tela pronta")
         if recomecar { recomecar = false; js("document.getElementById('ini').click()") }
         if diario { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.js("document.getElementById('ini').click()") } }
+        if ProcessInfo.processInfo.environment["VIDOR_TESTE"] == "brasil" { DispatchQueue.main.asyncAfter(deadline: .now() + 22) { self.js("document.getElementById('verbr').click()") } }
     }
 
     // Links e telefones abrem fora do app

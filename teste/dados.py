@@ -35,3 +35,8 @@ n=0
 for u in bb:
     n+=sum(r['active']=='1' for r in csv.DictReader(open(D+u+'/radares.csv')))
 json.dump({'total':n},open(D+'brasil.json','w'));print(n)
+M=[]
+for u in sorted(bb):
+    for r in csv.DictReader(open(D+u+'/radares.csv')):
+        if r['active']=='1':M.append([round(float(r['lat'])*1e5),round(float(r['lng'])*1e5),int(float(r['limit_kmh'] or 0)),1 if r['kind']=='RED_LIGHT' else 0])
+json.dump(M,open(D+'mapa.json','w'),separators=(',',':'));print('mapa',len(M))
