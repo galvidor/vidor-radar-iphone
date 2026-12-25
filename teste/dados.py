@@ -34,7 +34,7 @@ print('descartados',fora,len(cel),bb['SC'])
 n=0
 for u in bb:
     n+=sum(r['active']=='1' for r in csv.DictReader(open(D+u+'/radares.csv')))
-json.dump({'total':n},open(D+'brasil.json','w'));print(n)
+json.dump({'total':n},open(D+'brasil.json','w'));print('total',n)
 M=[]
 for u in sorted(bb):
     for r in csv.DictReader(open(D+u+'/radares.csv')):

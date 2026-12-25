@@ -149,9 +149,10 @@ setInterval(vigia,15000);
 async function tela(){try{trava=await navigator.wakeLock.request('screen')}catch{trava=null}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&watch!==null){tela();ctx?.resume();vigia()}});
 
+let totalBr=0;
 function qtd(){const d=base.t?' Atualizada em '+new Date(base.t).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'.':'';
   const n=t=>base.r.concat(extra.r).filter(r=>r.tp===t&&!ocultos.includes(r.id)).length;
-  $('qtd').textContent=`Radares: ${n('R')+n('S')}. Pedágios: ${n('T')}. Postos da polícia rodoviária: ${extra.t?n('P'):'ainda não carregados'}. Marcados por você: ${meus.filter(vale).length}.${d}`;
+  $('qtd').textContent=`${totalBr?`Radares no Brasil: ${totalBr.toLocaleString('pt-BR')}. `:''}Num raio de 250 km de você: ${n('R')+n('S')} radares e ${n('T')} pedágios. Postos da polícia rodoviária: ${extra.t?n('P'):'ainda não carregados'}. Marcados por você: ${meus.filter(vale).length}.${d}`;
   $('vivo').textContent=!chave?'Acidentes e obras ao vivo: desligado (falta a chave, em Ajustes).':vivo.t?`Ao vivo: ${vivo.r.length} ocorrências perto de você, às ${new Date(vivo.t).toLocaleTimeString('pt-BR',{timeStyle:'short'})}.`:'Acidentes e obras ao vivo: ligado, começa quando você tocar em Iniciar.'}
 function listar(){
   const box=$('meus');box.replaceChildren();
@@ -204,7 +205,7 @@ async function baixar(auto){
     ok=true;if(!gravar('base',base))msg('Sem espaço para guardar a lista no celular.');
   }catch{}
   baixando=false;$('baixar').disabled=false;$('baixar').textContent='Atualizar lista desta região';
-  if(ok){ultPino=0;qtd();if(auto!==true)msg(`Lista atualizada: ${base.r.filter(ehRadar).length} radares na sua região.`)}
+  if(ok){ultPino=0;qtd();if(auto!==true)msg(`Lista atualizada: ${base.r.filter(ehRadar).length} radares perto de você${totalBr?` e ${totalBr.toLocaleString('pt-BR')} no Brasil`:''}.`)}
   else{falhou=Date.now();if(auto==='entrar')msg('Não consegui atualizar agora. Continuo com a lista anterior.');else if(!auto||!base.t)msg('Não consegui baixar a lista. Confira a internet e tente de novo.')}
   extras(c);
 }
@@ -386,6 +387,7 @@ function toquesBrasil(m){
   m.on('click','br-g',async e=>{const c=e.features[0];try{const z=await m.getSource('br').getClusterExpansionZoom(c.properties.cluster_id);solta();m.easeTo({center:c.geometry.coordinates,zoom:z+.3,pitch:0})}catch{}});
   m.on('click','br-1',e=>{const p=e.features[0].properties;new maplibregl.Popup({closeButton:false}).setLngLat(e.features[0].geometry.coordinates).setText((p.s?'Radar de semáforo':'Radar')+(p.l>0?`: limite ${p.l} km/h`:': limite não cadastrado')).addTo(m)});
 }
+let fixo=false; // em Ver Brasil, o mapa só volta quando você pedir
 const solta=()=>{segue=false;volta=Date.now();$('centro').hidden=false};
 const estilo=()=>'https://tiles.openfreemap.org/styles/'+(noite.matches?'dark':'liberty');
 function tiraMapa(){try{mapa?.remove()}catch{}mapa=null;pronto=false;carro=null;pinos.clear();$('painel').className='';$('centro').hidden=$('verbr').hidden=true}
@@ -407,12 +409,12 @@ function ligaMapa(){
   }catch{tiraMapa()}
 }
 noite.addEventListener('change',()=>{if(mapa)mapa.setStyle(estilo())});
-$('verbr').onclick=()=>{if(!mapa)return;solta();const v={bearing:0,pitch:0,padding:12,duration:calmo.matches?0:1200};mapa.setPadding({top:0,bottom:0,left:0,right:0});mapa.fitBounds([[-73.9,-33.8],[-34.8,5.3]],v)};
-$('centro').onclick=()=>{segue=true;$('centro').hidden=true;moverMapa()};
+$('verbr').onclick=()=>{if(!mapa)return;solta();fixo=true;const v={bearing:0,pitch:0,padding:12,duration:calmo.matches?0:1200};mapa.setPadding({top:0,bottom:0,left:0,right:0});mapa.fitBounds([[-73.9,-33.8],[-34.8,5.3]],v)};
+$('centro').onclick=()=>{fixo=false;segue=true;$('centro').hidden=true;moverMapa()};
 function moverMapa(){
   if(!pronto||!pos)return;
   carro.setLngLat([pos.o,pos.a]).setRotation(rumo||0);
-  if(!segue&&vel>8&&Date.now()-volta>15000){segue=true;$('centro').hidden=true}
+  if(!segue&&!fixo&&vel>8&&Date.now()-volta>15000){segue=true;$('centro').hidden=true}
   if(segue){
     const v={center:[pos.o,pos.a],bearing:rumo||0,pitch:45,zoom:vel>90?14:vel>50?15:16,padding:{top:$('mapa').clientHeight*.35,bottom:0,left:0,right:0}};
     calmo.matches?mapa.jumpTo(v):mapa.easeTo({...v,duration:1000,easing:t=>t});
@@ -508,7 +510,7 @@ function entrar(){
   navigator.geolocation.getCurrentPosition(p=>{if(watch===null)pos={a:p.coords.latitude,o:p.coords.longitude,t:p.timestamp};segueAi()},segueAi,{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
 }
 // Todos os radares do Brasil ficam guardados no aparelho, para viajar sem internet
-pega('dados/brasil.json',12000).then(t=>{const j=JSON.parse(t);if(!Number.isFinite(j.total))return;$('brasil').hidden=false;$('brasil').textContent=`Brasil inteiro: ${j.total.toLocaleString('pt-BR')} radares, nos 26 estados e no DF. Para ver todos no mapa, toque em Ver Brasil. Os avisos usam os da região onde você está e trocam sozinhos quando você viaja.`}).catch(()=>{});
+pega('dados/brasil.json',12000).then(t=>{const j=JSON.parse(t);if(!Number.isFinite(j.total))return;totalBr=j.total;qtd();$('brasil').hidden=false;$('brasil').textContent=`Brasil inteiro: ${j.total.toLocaleString('pt-BR')} radares, nos 26 estados e no DF. Para ver todos no mapa, toque em Ver Brasil. Os avisos usam os da região onde você está e trocam sozinhos quando você viaja.`}).catch(()=>{});
 entrar();addEventListener('online',entrar);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')entrar()});
 if('serviceWorker'in navigator&&(location.protocol==='https:'||location.hostname==='127.0.0.1')){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(r=>setTimeout(()=>r.active?.postMessage('brasil'),4000)).catch(()=>{})}
 }
